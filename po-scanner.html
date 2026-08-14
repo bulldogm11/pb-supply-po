@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>PO Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14171A;
+    --panel: #1C2024;
+    --panel-2: #23282D;
+    --line: #333A40;
+    --line-soft: #2A3036;
+    --text: #E8E6E1;
+    --text-dim: #9AA1A8;
+    --amber: #F5A623;
+    --amber-dark: #C9820A;
+    --steel: #5B84B1;
+    --green: #4CAF6D;
+    --red: #E5484D;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: 'Inter', sans-serif; height: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+  #root { min-height: 100vh; display: flex; flex-direction: column; }
+  .app-shell {
+    width: 100%; max-width: 480px; margin: 0 auto;
+    min-height: 100vh; display: flex; flex-direction: column;
+    background: var(--bg); position: relative;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .display { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.03em; }
+
+  /* Header */
+  header.top {
+    padding: 18px 20px 14px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; justify-content: space-between;
+  }
+  header.top .title { font-size: 20px; font-weight: 600; color: var(--text); }
+  header.top .subtitle { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  header.top .count { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--amber); }
+
+  /* Perforation divider - the signature element */
+  .perforation {
+    position: relative; height: 1px; background: var(--line);
+    margin: 0 20px;
+  }
+  .perforation::before {
+    content: ''; position: absolute; top: -5px; left: 0; right: 0; height: 11px;
+    background-image: radial-gradient(circle, var(--bg) 3px, transparent 3.5px);
+    background-size: 16px 11px; background-repeat: repeat-x; background-position: center;
+  }
+
+  main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Scan area */
+  .scan-area { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .scan-frame {
+    background: #000; border-radius: 10px; overflow: hidden; position: relative;
+    aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line);
+  }
+  .scan-frame #reader { width: 100%; }
+  .scan-frame .idle-state {
+    color: var(--text-dim); text-align: center; padding: 20px; font-size: 13px;
+  }
+  .scan-frame .idle-state .icon { font-size: 34px; margin-bottom: 10px; opacity: 0.6; }
+  .scan-hint { text-align: center; font-size: 12px; color: var(--text-dim); }
+  .mode-toggle { display: flex; gap: 6px; background: var(--panel-2); padding: 4px; border-radius: 9px; border: 1px solid var(--line); }
+  .mode-btn { flex: 1; background: transparent; color: var(--text-dim); font-size: 13px; font-weight: 600; padding: 9px 8px; border-radius: 6px; }
+  .mode-btn.active { background: var(--amber); color: #17140C; }
+  .scan-frame.scanner-ready { border-color: var(--amber-dark); }
+  .hid-input {
+    position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+    border: none; background: transparent;
+  }
+
+  button { font-family: inherit; cursor: pointer; border: none; }
+  .btn {
+    padding: 15px 18px; border-radius: 8px; font-size: 15px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform 0.05s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--amber); color: #17140C; }
+  .btn-primary:disabled { opacity: 0.4; }
+  .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  .btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--line); }
+  .btn-danger { background: transparent; color: var(--red); }
+  .btn-block { width: 100%; }
+
+  /* Item list */
+  .list-wrap { flex: 1; overflow-y: auto; padding: 4px 20px 14px; }
+  .empty-list { color: var(--text-dim); font-size: 13px; text-align: center; padding: 40px 10px; }
+  .item-row {
+    display: flex; align-items: center; gap: 12px; padding: 12px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .item-row .info { flex: 1; min-width: 0; }
+  .item-row .name { font-size: 14px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-row .code { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .qty-stepper { display: flex; align-items: center; gap: 0; background: var(--panel-2); border-radius: 7px; border: 1px solid var(--line); }
+  .qty-stepper button { background: transparent; color: var(--text); width: 30px; height: 30px; font-size: 16px; }
+  .qty-stepper .qty-val { width: 32px; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+  .remove-btn { color: var(--text-dim); font-size: 18px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+
+  /* Footer / action bar */
+  .action-bar { padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); display: flex; gap: 10px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+    background: var(--green); color: #0B1A10; padding: 10px 18px; border-radius: 20px;
+    font-size: 13px; font-weight: 600; z-index: 50; box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+    max-width: 90%; text-align: center;
+  }
+
+  /* Modal */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex;
+    align-items: flex-end; z-index: 100;
+  }
+  .modal {
+    background: var(--panel); width: 100%; max-width: 480px; margin: 0 auto;
+    border-radius: 16px 16px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 17px; }
+  .modal .code-tag { font-size: 12px; color: var(--amber); margin-bottom: 16px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); margin-bottom: 6px; }
+  .field input, .field textarea {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 12px; color: var(--text); font-size: 15px; font-family: inherit;
+  }
+  .field input:focus, .field textarea:focus { outline: none; border-color: var(--amber); }
+  .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+
+  /* Review screen */
+  .ticket { padding: 20px; flex: 1; overflow-y: auto; }
+  .ticket-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px;
+  }
+  .ticket-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; color: var(--text-dim); }
+  .ticket-row span:last-child { color: var(--text); font-family: 'JetBrains Mono', monospace; }
+  .ticket-divider { border: none; border-top: 1px dashed var(--line); margin: 14px 0; }
+  .ticket-line { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; font-family: 'JetBrains Mono', monospace; }
+  .ticket-line .qty { color: var(--amber); width: 34px; flex-shrink: 0; }
+  .ticket-line .nm { flex: 1; color: var(--text); padding-right: 8px; }
+  .total-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; margin-top: 14px; }
+  .status-note { font-size: 12px; color: var(--text-dim); text-align: center; margin-top: 14px; line-height: 1.5; }
+  .link-btn { background: none; border: none; color: var(--steel); font-size: 13px; text-decoration: underline; padding: 4px 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+function todayStr() {
+  const d = new Date();
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+function generatePoNumber() {
+  const d = new Date();
+  const y = d.getFullYear().toString().slice(-2);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const rand = Math.floor(Math.random() * 900 + 100);
+  return `PO-${y}${m}${day}-${rand}`;
+}
+
+function App() {
+  const [view, setView] = useState('scan'); // 'scan' | 'review' | 'sent'
+  const [scanning, setScanning] = useState(false);
+  const [scanMode, setScanMode] = useState('scanner'); // 'scanner' (HID handheld) | 'camera'
+  const [items, setItems] = useState([]);
+  const [catalog, setCatalog] = useState({});
+  const [pendingCode, setPendingCode] = useState(null); // code awaiting a name, or 'MANUAL'
+  const [nameInput, setNameInput] = useState('');
+  const [qtyInput, setQtyInput] = useState('1');
+  const [toast, setToast] = useState(null);
+  const [cameraError, setCameraError] = useState(null);
+  const [poNumber, setPoNumber] = useState(generatePoNumber());
+  const [toEmail, setToEmail] = useState('');
+  const [notes, setNotes] = useState('');
+  const scannerRef = useRef(null);
+  const toastTimer = useRef(null);
+  const hiddenInputRef = useRef(null);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1600);
+  }, []);
+
+  const addOrIncrementItem = useCallback((code, name, qtyToAdd) => {
+    setItems(prev => {
+      const idx = prev.findIndex(i => i.code === code);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], qty: copy[idx].qty + qtyToAdd };
+        return copy;
+      }
+      return [...prev, { id: code + '-' + Date.now(), code, name, qty: qtyToAdd }];
+    });
+  }, []);
+
+  const handleDecoded = useCallback((decodedText) => {
+    setScanning(false);
+    const knownName = catalog[decodedText];
+    if (knownName) {
+      addOrIncrementItem(decodedText, knownName, 1);
+      showToast(`+1  ${knownName}`);
+    } else {
+      setPendingCode(decodedText);
+      setNameInput('');
+      setQtyInput('1');
+    }
+  }, [catalog, addOrIncrementItem, showToast]);
+
+  useEffect(() => {
+    if (!scanning) return;
+    setCameraError(null);
+    const html5QrCode = new Html5Qrcode("reader");
+    scannerRef.current = html5QrCode;
+    let stopped = false;
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 260, height: 150 } },
+      (decodedText) => {
+        if (stopped) return;
+        stopped = true;
+        html5QrCode.stop().then(() => html5QrCode.clear()).catch(() => {});
+        handleDecoded(decodedText);
+      },
+      () => { /* per-frame scan failure, ignore */ }
+    ).catch((err) => {
+      setCameraError('Could not access camera. Check camera permissions for this page.');
+      setScanning(false);
+    });
+    return () => {
+      if (!stopped) {
+        html5QrCode.stop().then(() => html5QrCode.clear()).catch(() => {});
+      }
+    };
+  }, [scanning, handleDecoded]);
+
+  // Handheld HID scanners "type" into whatever field has focus, then send Enter.
+  // Keep an input focused and listen for that Enter to treat the typed text as a scan.
+  useEffect(() => {
+    if (view !== 'scan' || scanMode !== 'scanner' || pendingCode) return;
+    const el = hiddenInputRef.current;
+    if (el) el.focus();
+    const refocus = () => { if (hiddenInputRef.current) hiddenInputRef.current.focus(); };
+    document.addEventListener('click', refocus);
+    return () => document.removeEventListener('click', refocus);
+  }, [view, scanMode, pendingCode]);
+
+  function handleScannerKeyDown(e) {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      const code = e.target.value.trim();
+      e.target.value = '';
+      if (code) handleDecoded(code);
+    }
+  }
+
+  function confirmPending() {
+    const code = pendingCode === 'MANUAL' ? ('MANUAL-' + Date.now().toString().slice(-6)) : pendingCode;
+    const name = nameInput.trim();
+    const qty = Math.max(1, parseInt(qtyInput, 10) || 1);
+    if (!name) return;
+    if (pendingCode !== 'MANUAL') {
+      setCatalog(prev => ({ ...prev, [code]: name }));
+    }
+    addOrIncrementItem(code, name, qty);
+    showToast(`+${qty}  ${name}`);
+    setPendingCode(null);
+  }
+
+  function updateQty(id, delta) {
+    setItems(prev => prev
+      .map(i => i.id === id ? { ...i, qty: i.qty + delta } : i)
+      .filter(i => i.qty > 0)
+    );
+  }
+
+  function removeItem(id) {
+    setItems(prev => prev.filter(i => i.id !== id));
+  }
+
+  function totalUnits() {
+    return items.reduce((sum, i) => sum + i.qty, 0);
+  }
+
+  function buildPoText() {
+    const lines = items.map(i => `${String(i.qty).padStart(3, ' ')}  x  ${i.name}  [${i.code}]`).join('\n');
+    return `PURCHASE ORDER ${poNumber}\nDate: ${todayStr()}\n\nItems:\n${lines}\n\nTotal line items: ${items.length}\nTotal units: ${totalUnits()}\n\nNotes: ${notes || '-'}`;
+  }
+
+  function sendEmail() {
+    const subject = encodeURIComponent(`Purchase Order ${poNumber}`);
+    const body = encodeURIComponent(buildPoText());
+    window.location.href = `mailto:${toEmail}?subject=${subject}&body=${body}`;
+    setView('sent');
+  }
+
+  function copyText() {
+    navigator.clipboard.writeText(buildPoText())
+      .then(() => showToast('Copied PO to clipboard'))
+      .catch(() => showToast('Could not copy — select and copy manually'));
+  }
+
+  function startNewPo() {
+    setItems([]);
+    setPoNumber(generatePoNumber());
+    setNotes('');
+    setView('scan');
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="top">
+        <div>
+          <div className="title display">Purchase Order</div>
+          <div className="subtitle mono">{poNumber} · {todayStr()}</div>
+        </div>
+        {view === 'scan' && <div className="count">{items.length} item{items.length === 1 ? '' : 's'}</div>}
+      </header>
+
+      {view === 'scan' && (
+        <main>
+          <div className="scan-area">
+            <div className="mode-toggle">
+              <button
+                className={scanMode === 'scanner' ? 'mode-btn active' : 'mode-btn'}
+                onClick={() => { setScanning(false); setScanMode('scanner'); }}
+              >
+                Handheld Scanner
+              </button>
+              <button
+                className={scanMode === 'camera' ? 'mode-btn active' : 'mode-btn'}
+                onClick={() => setScanMode('camera')}
+              >
+                Camera
+              </button>
+            </div>
+
+            {scanMode === 'scanner' ? (
+              <React.Fragment>
+                <div className="scan-frame scanner-ready">
+                  <div className="idle-state">
+                    <div className="icon">🔫</div>
+                    Ready — pull the trigger on any product barcode
+                  </div>
+                  <input
+                    ref={hiddenInputRef}
+                    className="hid-input"
+                    autoFocus
+                    onKeyDown={handleScannerKeyDown}
+                    onBlur={() => setTimeout(() => { if (hiddenInputRef.current) hiddenInputRef.current.focus(); }, 50)}
+                  />
+                </div>
+                <div className="scan-hint">Keep this page open and in front. The scanner works like a keyboard — no button press needed, just scan.</div>
+              </React.Fragment>
+            ) : (
+              <React.Fragment>
+                <div className="scan-frame">
+                  {scanning ? (
+                    <div id="reader" style={{ width: '100%' }}></div>
+                  ) : (
+                    <div className="idle-state">
+                      <div className="icon">▤</div>
+                      {cameraError ? cameraError : 'Camera is off'}
+                    </div>
+                  )}
+                </div>
+                {!scanning ? (
+                  <button className="btn btn-primary btn-block" onClick={() => setScanning(true)}>
+                    Scan Barcode
+                  </button>
+                ) : (
+                  <button className="btn btn-secondary btn-block" onClick={() => setScanning(false)}>
+                    Cancel Scan
+                  </button>
+                )}
+                <div className="scan-hint">Point the camera at a product barcode. Scanning pauses automatically after each item.</div>
+              </React.Fragment>
+            )}
+
+            <button
+              className="btn btn-ghost btn-block"
+              onClick={() => { setPendingCode('MANUAL'); setNameInput(''); setQtyInput('1'); }}
+            >
+              + Add Item Manually
+            </button>
+          </div>
+
+          <div className="perforation"></div>
+
+          <div className="list-wrap">
+            {items.length === 0 ? (
+              <div className="empty-list">No items yet — scan a barcode to start building this PO.</div>
+            ) : (
+              items.map(i => (
+                <div className="item-row" key={i.id}>
+                  <div className="info">
+                    <div className="name">{i.name}</div>
+                    <div className="code mono">{i.code}</div>
+                  </div>
+                  <div className="qty-stepper">
+                    <button onClick={() => updateQty(i.id, -1)}>–</button>
+                    <div className="qty-val">{i.qty}</div>
+                    <button onClick={() => updateQty(i.id, 1)}>+</button>
+                  </div>
+                  <button className="remove-btn" onClick={() => removeItem(i.id)}>×</button>
+                </div>
+              ))
+            )}
+          </div>
+        </main>
+      )}
+
+      {view === 'review' && (
+        <main>
+          <div className="ticket">
+            <div className="ticket-card">
+              <div className="field">
+                <label>Send to (vendor email)</label>
+                <input
+                  type="email" placeholder="vendor@example.com"
+                  value={toEmail} onChange={e => setToEmail(e.target.value)}
+                />
+              </div>
+              <div className="ticket-row"><span>PO Number</span><span>{poNumber}</span></div>
+              <div className="ticket-row"><span>Date</span><span>{todayStr()}</span></div>
+              <hr className="ticket-divider" />
+              {items.map(i => (
+                <div className="ticket-line" key={i.id}>
+                  <span className="qty">{i.qty}×</span>
+                  <span className="nm">{i.name}</span>
+                  <span className="mono" style={{ color: 'var(--text-dim)', fontSize: '11px' }}>{i.code}</span>
+                </div>
+              ))}
+              <hr className="ticket-divider" />
+              <div className="total-row"><span>Total units</span><span className="mono">{totalUnits()}</span></div>
+              <div className="field" style={{ marginTop: '16px' }}>
+                <label>Notes (optional)</label>
+                <textarea rows="2" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. rush order, delivery instructions"></textarea>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <button className="link-btn" onClick={copyText}>Copy PO as text</button>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {view === 'sent' && (
+        <main>
+          <div className="ticket" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: '14px' }}>
+            <div style={{ fontSize: '40px' }}>✓</div>
+            <div className="display" style={{ fontSize: '19px' }}>Email app opened</div>
+            <div className="status-note">
+              Your device's mail app should have opened with {poNumber} ready to go.
+              Review it there and hit send — this page can't confirm delivery on its own.
+            </div>
+            <button className="btn btn-primary" onClick={startNewPo}>Start New PO</button>
+            <button className="link-btn" onClick={() => setView('review')}>Back to this PO</button>
+          </div>
+        </main>
+      )}
+
+      <div className="action-bar">
+        {view === 'scan' && (
+          <button
+            className="btn btn-primary btn-block"
+            disabled={items.length === 0}
+            onClick={() => setView('review')}
+          >
+            Review &amp; Send ({items.length})
+          </button>
+        )}
+        {view === 'review' && (
+          <React.Fragment>
+            <button className="btn btn-secondary" onClick={() => setView('scan')}>Back</button>
+            <button
+              className="btn btn-primary btn-block"
+              disabled={!toEmail || items.length === 0}
+              onClick={sendEmail}
+            >
+              Email PO
+            </button>
+          </React.Fragment>
+        )}
+      </div>
+
+      {pendingCode && (
+        <div className="overlay">
+          <div className="modal">
+            <h3>{pendingCode === 'MANUAL' ? 'Add Item' : 'New Product'}</h3>
+            <div className="code-tag mono">
+              {pendingCode === 'MANUAL' ? 'No barcode — entering manually' : `Code: ${pendingCode}`}
+            </div>
+            <div className="field">
+              <label>Product Name</label>
+              <input
+                type="text" autoFocus placeholder="e.g. 12mm Steel Bolt"
+                value={nameInput} onChange={e => setNameInput(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Quantity</label>
+              <input
+                type="number" min="1" inputMode="numeric"
+                value={qtyInput} onChange={e => setQtyInput(e.target.value)}
+              />
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-secondary" onClick={() => setPendingCode(null)}>Cancel</button>
+              <button className="btn btn-primary btn-block" disabled={!nameInput.trim()} onClick={confirmPending}>
+                Add to PO
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
