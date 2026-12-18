@@ -143,6 +143,15 @@
   }
   .field input:focus, .field textarea:focus { outline: none; border-color: var(--amber); }
   .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .picker-list { max-height: 45vh; overflow-y: auto; border-top: 1px solid var(--line-soft); }
+  .picker-row {
+    width: 100%; background: transparent; border: none; border-bottom: 1px solid var(--line-soft);
+    padding: 13px 4px; display: flex; align-items: center; justify-content: space-between;
+    text-align: left; color: var(--text);
+  }
+  .picker-row:active { background: var(--panel-2); }
+  .picker-name { font-size: 14px; font-weight: 500; }
+  .picker-code { font-size: 11px; color: var(--text-dim); }
 
   /* Review screen */
   .ticket { padding: 20px; flex: 1; overflow-y: auto; }
@@ -184,15 +193,154 @@ function generatePoNumber() {
   return `PO-${y}${m}${day}-${rand}`;
 }
 
+// ─────────────────────────────────────────────────────────────
+// PRODUCT CATALOG — the only products that can be added to a PO.
+// Add or remove entries below. Each needs a "code" (the exact
+// barcode value the scanner reads) and a "name" (what shows on
+// the PO). Keep the format: { code: "...", name: "..." },
+// ─────────────────────────────────────────────────────────────
+const PRODUCT_CATALOG = [
+  { code: "CS-09U8Y-038", name: "3/8\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-09S8Y-050", name: "1/2\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-09U8Y-050", name: "1/2\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-08G8CP-050", name: "1/2-13 WELD NUT GRADE 8" },
+  { code: "CS-08N8CY-050", name: "1/2-13 GRADE 8 NYLOC NUT" },
+  { code: "CS-03CSCY-0500150", name: "1/2-13 x 1-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500125", name: "1/2-13 x 1-1/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500275", name: "1/2-13 x 2-3/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500350", name: "1/2-13 x 3-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500325", name: "1/2-13 x 3-1/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500400", name: "1/2-13 x 4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500500", name: "1/2-13 x 5\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0500250", name: "1/2-13 x 2-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSFY-0500250", name: "1/2-20 x 2-1/2\" GRADE 8 BOLT" },
+  { code: "CS-09S8Y-025", name: "1/4\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-09U8Y-025", name: "1/4\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-09FWZ-025B", name: "1/4\" USS FLAT WASHER ZINC" },
+  { code: "CS-15SHF3-0190100", name: "10-32 x 1\" SOCKET HEAD STAINLESS" },
+  { code: "CS-15SHF3-0190075", name: "10-32 x 3/4\" SOCKET HEAD STAINLESS" },
+  { code: "CS-15SHF3-0190063", name: "10-32 x 5/8\" SOCKET HEAD STAINLESS" },
+  { code: "2FT", name: "FILAMENT TAPE" },
+  { code: "2TG", name: "TAPE GUN" },
+  { code: "CS-09S8Y-075", name: "3/4\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-09U8Y-075", name: "3/4\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-09FWZ-075B", name: "3/4\" USS FLAT WASHER ZINC" },
+  { code: "CS-08NICZ-075", name: "3/4-10 ZINC NYLOC NUT" },
+  { code: "CS-08N8FY-075", name: "3/4-16 GRADE 8 NYLOC NUT" },
+  { code: "CS-03CSFY-0750450", name: "3/4-16 x 4-1/2\" GRADE 8 BOLT" },
+  { code: "CS-09L8Y-038", name: "3/8\" LOCK WASHER" },
+  { code: "CS-09FEZ-038125B", name: "3/8\" x 1-1/4\" FENDER WASHER ZINC" },
+  { code: "CS-08N8CY-038", name: "3/8-16 GRADE 8 NYLOC NUT" },
+  { code: "CS-08G8CP-038", name: "3/8-16 GRADE 8 WELD NUT" },
+  { code: "CS-03CSCY-0380150", name: "3/8-16 x 1-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380125", name: "3/8-16 x 1 1/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380100", name: "3/8-16 x 1\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380225", name: "3/8-16 x 2-1/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380275", name: "3/8-16 x 2-3/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380075", name: "3/8-16 x 3/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0380475", name: "3/8-16 x 4-3/4\" GRADE 8 BOLT" },
+  { code: "CS-01HSCZ-0380400", name: "3/8-16 x 4\" A307A ZINC BOLT" },
+  { code: "CS-03CSCY-0380400", name: "3/8-16 x 4\" GRADE 8 BOLT" },
+  { code: "CS-08NICZ-038", name: "3/8-16 ZINC NYLOC NUT" },
+  { code: "CS-02CSCZ-0380400", name: "3/8-16 x 4\" GRADE 5 ZINC BOLT" },
+  { code: "CS-03CSFY-0380200", name: "3/8-24 x 2\" GRADE 8 BOLT" },
+  { code: "CS-03CSFY-0380225", name: "3/8-24 x 2-1/4\" GRADE 8 BOLT" },
+  { code: "CS-10SHFP-0380600", name: "3/8-24 x 6\" SOCKET HEAD BOLT" },
+  { code: "CS-09LWZ-031", name: "5/16\" LOCK WASHER" },
+  { code: "CS-09S8Y-031", name: "5/16\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-09U8Y-031", name: "5/16\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-08G8CP-031", name: "5/16-18 GRADE 8 PLAIN NUT" },
+  { code: "CS-10BHCZ-0310100", name: "5/16-18 x 1\" BUTTON HEAD ZINC" },
+  { code: "CS-08NICZ-031", name: "5/16-18 ZINC NYLOC NUT" },
+  { code: "CS-10BHCZ-0310075", name: "5/16-18 x 3/4\" BUTTON HEAD" },
+  { code: "CS-10BHCP-0310075", name: "5/16-18 x 3/4\" BUTTON HEAD" },
+  { code: "CS-09S8Y-063", name: "5/8\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-08N8CY-063", name: "5/8-11 GRADE 8 NYLOC NUT" },
+  { code: "CS-03CSCY-0630325", name: "5/8-11 x 3-1/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0630450", name: "5/8-11 x 4-1/2\" GRADE 8 BOLT" },
+  { code: "CS-09U8Y-044", name: "7/16\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-09L8Y-044", name: "7/16\" LOCK WASHER" },
+  { code: "CS-08N8CY-044", name: "7/16-14 GRADE 8 NYLOC NUT" },
+  { code: "CS-08G8CP-044", name: "7/16-14 GRADE 8 WELD NUT" },
+  { code: "CS-03CSCY-0440100", name: "7/16-14 x 1\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0440150", name: "7/16-14 x 1-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0440200", name: "7/16-14 x 2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0440450", name: "7/16-14 x 4-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0440500", name: "7/16-14 x 5\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0440125", name: "7/16-14 x 1-1/4\" GRADE 8 BOLT" },
+  { code: "CS-09S8Y-056", name: "9/16\" SAE FLAT WASHER GRADE 8" },
+  { code: "CS-09U8Y-056", name: "9/16\" USS FLAT WASHER GRADE 8" },
+  { code: "CS-08G8CP-056", name: "9/16-12 GRADE 8" },
+  { code: "CS-08N8CY-056", name: "9/16-12 GRADE 8 NYLOC NUT" },
+  { code: "CS-03CSCY-0560275", name: "9/16-12 x 2-3/4\" GRADE 8 BOLT" },
+  { code: "CS-03CSCY-0560350", name: "9/16-12 x 3-1/2\" GRADE 8 BOLT" },
+  { code: "CS-03CSCP-0560700", name: "9/16-12 x 7\" GRADE 8 BOLT" },
+  { code: "APS241212DW", name: "24 x 12 x 12 - DOUBLE WALL" },
+  { code: "APS301311", name: "TAXM BOX - 30.5 x 13 x 11" },
+  { code: "APS31197", name: "DM5 BOX - 31 x 19 x 7" },
+  { code: "APS31199", name: "DM7 BOX - 31 x 19 x 9" },
+  { code: "APS411217FOL", name: "RN BOX - 41 x 12 x 17" },
+  { code: "APS4266SWRSC", name: "RFXM6062 BOX - 42 x 6 x 6" },
+  { code: "APS443012", name: "IFS BOX - 44 x 30 x 12" },
+  { code: "APS47108FOL", name: "47 x 10 x 8 - DW FOL" },
+  { code: "APS49912FOLDW", name: "POWERRACK BOX - 49 x 9 x 12" },
+  { code: "APS502008", name: "BA BOX - 50 x 20 x 8" },
+  { code: "APS58142", name: "FRA BOX - 58 x 14 x 12" },
+  { code: "APS6088", name: "TA BOX - 60 x 8.5 x 8" },
+  { code: "APS7266SWFPF", name: "RBF6772-RFB BOX - 72 x 6 x 6" },
+  { code: "FOAM24450POLYCELL", name: "FOAM ROLL" },
+  { code: "KP2440", name: "PAPER ROLL" },
+  { code: "CS-20FWZ-100", name: "M10 FLAT WASHER ZINC" },
+  { code: "CS-20LWZ-100", name: "M10 MEDIUM SPLIT LOCK WASHER" },
+  { code: "CS-20CSCZ-1000250", name: "M10-1.5 x 25 CLASS 8.8 HEX HEAD" },
+  { code: "R106", name: "15 x 8 x 7 - R106" },
+  { code: "R109", name: "20 x 20 x 4 - R109" },
+  { code: "R125", name: "7 x 7 x 4 - R125" },
+  { code: "R1427182", name: "24 x 14 x 12 - R1427182" },
+  { code: "R154", name: "8 x 8 x 5 - R154" },
+  { code: "R166392", name: "16 x 8 x 6 - R166392" },
+  { code: "R166497", name: "15 x 8 x 7 - R166497" },
+  { code: "R166566", name: "18 x 9 x 9 - R166566" },
+  { code: "R166586", name: "22 x 22 x 10 - R166586" },
+  { code: "R166645", name: "24 x 12 x 10 - R166645" },
+  { code: "R166839", name: "16 x 6 x 4 - R166839" },
+  { code: "R166908", name: "26 x 18 x 12 - R166908" },
+  { code: "R166914", name: "20 x 10 x 6 - R166914" },
+  { code: "R167008", name: "28 x 6 x 6 - R167008" },
+  { code: "R167144", name: "36 x 16 x 7 - R167144" },
+  { code: "R168", name: "10 x 7 x 4 - R168" },
+  { code: "R178", name: "24 x 12 x 8 - R178" },
+  { code: "R209", name: "16 x 16 x 12 - R209" },
+  { code: "R215", name: "20 x 20 x 16 - R215" },
+  { code: "R218", name: "19 x 6 x 4 - R218" },
+  { code: "R230", name: "20 x 20 x 10 - R230" },
+  { code: "R236", name: "24 x 6 x 6 - R236" },
+  { code: "R50", name: "14 x 14 x 10 - R50 - COMPRESSOR BOX" },
+  { code: "R527", name: "17 x 9 x 9 - R527" },
+  { code: "R557", name: "20 x 6 x 6 - R557" },
+  { code: "R56", name: "12 x 6 x 4 - R56" },
+  { code: "R58", name: "12 x 12 x 4 - R58" },
+  { code: "R62", name: "10 x 7 x 4 - R62" },
+  { code: "R657", name: "36 x 6 x 6 - R657" },
+  { code: "R668", name: "SWAYBAR BOX - 46 x 20 x 12 - R668" },
+  { code: "R696", name: "20 x 10 x 6 - R696" },
+  { code: "R89", name: "12 x 12 x 8 - R89" },
+  { code: "R98", name: "12 x 8 x 4 - R98" },
+  { code: "TAPEAP201", name: "TAPE" },
+];
+const CATALOG_BY_CODE = PRODUCT_CATALOG.reduce((map, p) => {
+  map[p.code.toUpperCase()] = p;
+  return map;
+}, {});
+// ─────────────────────────────────────────────────────────────
+
 function App() {
   const [view, setView] = useState('scan'); // 'scan' | 'review' | 'sent'
   const [scanning, setScanning] = useState(false);
   const [scanMode, setScanMode] = useState('scanner'); // 'scanner' (HID handheld) | 'camera'
   const [items, setItems] = useState([]);
-  const [catalog, setCatalog] = useState({});
-  const [pendingCode, setPendingCode] = useState(null); // code awaiting a name, or 'MANUAL'
-  const [nameInput, setNameInput] = useState('');
-  const [qtyInput, setQtyInput] = useState('1');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
   const [toast, setToast] = useState(null);
   const [cameraError, setCameraError] = useState(null);
   const [poNumber, setPoNumber] = useState(generatePoNumber());
@@ -222,16 +370,14 @@ function App() {
 
   const handleDecoded = useCallback((decodedText) => {
     setScanning(false);
-    const knownName = catalog[decodedText];
-    if (knownName) {
-      addOrIncrementItem(decodedText, knownName, 1);
-      showToast(`+1  ${knownName}`);
+    const product = CATALOG_BY_CODE[String(decodedText).trim().toUpperCase()];
+    if (product) {
+      addOrIncrementItem(product.code, product.name, 1);
+      showToast(`+1  ${product.name}`);
     } else {
-      setPendingCode(decodedText);
-      setNameInput('');
-      setQtyInput('1');
+      showToast(`Not in catalog: ${decodedText}`);
     }
-  }, [catalog, addOrIncrementItem, showToast]);
+  }, [addOrIncrementItem, showToast]);
 
   useEffect(() => {
     if (!scanning) return;
@@ -263,13 +409,13 @@ function App() {
   // Handheld HID scanners "type" into whatever field has focus, then send Enter.
   // Keep an input focused and listen for that Enter to treat the typed text as a scan.
   useEffect(() => {
-    if (view !== 'scan' || scanMode !== 'scanner' || pendingCode) return;
+    if (view !== 'scan' || scanMode !== 'scanner' || pickerOpen) return;
     const el = hiddenInputRef.current;
     if (el) el.focus();
     const refocus = () => { if (hiddenInputRef.current) hiddenInputRef.current.focus(); };
     document.addEventListener('click', refocus);
     return () => document.removeEventListener('click', refocus);
-  }, [view, scanMode, pendingCode]);
+  }, [view, scanMode, pickerOpen]);
 
   function handleScannerKeyDown(e) {
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -280,17 +426,9 @@ function App() {
     }
   }
 
-  function confirmPending() {
-    const code = pendingCode === 'MANUAL' ? ('MANUAL-' + Date.now().toString().slice(-6)) : pendingCode;
-    const name = nameInput.trim();
-    const qty = Math.max(1, parseInt(qtyInput, 10) || 1);
-    if (!name) return;
-    if (pendingCode !== 'MANUAL') {
-      setCatalog(prev => ({ ...prev, [code]: name }));
-    }
-    addOrIncrementItem(code, name, qty);
-    showToast(`+${qty}  ${name}`);
-    setPendingCode(null);
+  function pickProduct(product) {
+    addOrIncrementItem(product.code, product.name, 1);
+    showToast(`+1  ${product.name}`);
   }
 
   function updateQty(id, delta) {
@@ -405,9 +543,9 @@ function App() {
 
             <button
               className="btn btn-ghost btn-block"
-              onClick={() => { setPendingCode('MANUAL'); setNameInput(''); setQtyInput('1'); }}
+              onClick={() => { setPickerOpen(true); setPickerQuery(''); }}
             >
-              + Add Item Manually
+              + Add From List
             </button>
           </div>
 
@@ -510,32 +648,39 @@ function App() {
         )}
       </div>
 
-      {pendingCode && (
+      {pickerOpen && (
         <div className="overlay">
           <div className="modal">
-            <h3>{pendingCode === 'MANUAL' ? 'Add Item' : 'New Product'}</h3>
-            <div className="code-tag mono">
-              {pendingCode === 'MANUAL' ? 'No barcode — entering manually' : `Code: ${pendingCode}`}
-            </div>
+            <h3>Add From List</h3>
+            <div className="code-tag mono">Only catalog products can be added</div>
             <div className="field">
-              <label>Product Name</label>
               <input
-                type="text" autoFocus placeholder="e.g. 12mm Steel Bolt"
-                value={nameInput} onChange={e => setNameInput(e.target.value)}
+                type="text" autoFocus placeholder="Search products…"
+                value={pickerQuery} onChange={e => setPickerQuery(e.target.value)}
               />
             </div>
-            <div className="field">
-              <label>Quantity</label>
-              <input
-                type="number" min="1" inputMode="numeric"
-                value={qtyInput} onChange={e => setQtyInput(e.target.value)}
-              />
+            <div className="picker-list">
+              {PRODUCT_CATALOG
+                .filter(p =>
+                  p.name.toLowerCase().includes(pickerQuery.toLowerCase()) ||
+                  p.code.includes(pickerQuery)
+                )
+                .map(p => (
+                  <button key={p.code} className="picker-row" onClick={() => pickProduct(p)}>
+                    <span className="picker-name">{p.name}</span>
+                    <span className="picker-code mono">{p.code}</span>
+                  </button>
+                ))
+              }
+              {PRODUCT_CATALOG.filter(p =>
+                p.name.toLowerCase().includes(pickerQuery.toLowerCase()) ||
+                p.code.includes(pickerQuery)
+              ).length === 0 && (
+                <div className="empty-list">No matching products in the catalog.</div>
+              )}
             </div>
             <div className="modal-actions">
-              <button className="btn btn-secondary" onClick={() => setPendingCode(null)}>Cancel</button>
-              <button className="btn btn-primary btn-block" disabled={!nameInput.trim()} onClick={confirmPending}>
-                Add to PO
-              </button>
+              <button className="btn btn-primary btn-block" onClick={() => setPickerOpen(false)}>Done</button>
             </div>
           </div>
         </div>
